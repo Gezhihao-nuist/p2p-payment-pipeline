@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>P2P 支付路由管道 — 管理面板</title>
+<style>
+:root{--bg:#0f1117;--card:#1a1d27;--border:#2a2d37;--text:#e1e4e8;--muted:#8b949e;--accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d2991d;--purple:#a371f7;--radius:8px}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
+aside{width:240px;background:var(--card);border-right:1px solid var(--border);padding:20px 0;display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:10}
+aside h1{font-size:16px;padding:0 20px 20px;border-bottom:1px solid var(--border);margin-bottom:12px;white-space:nowrap}
+aside nav a{display:block;padding:10px 20px;color:var(--muted);text-decoration:none;font-size:14px;transition:all .15s;border-left:3px solid transparent}
+aside nav a:hover{color:var(--text);background:rgba(88,166,255,.05)}
+aside nav a.active{color:var(--accent);border-left-color:var(--accent);background:rgba(88,166,255,.08)}
+aside .status{font-size:11px;color:var(--green);padding:20px;margin-top:auto;border-top:1px solid var(--border)}
+main{flex:1;margin-left:240px;padding:24px 32px;overflow-y:auto}
+.section{display:none}
+.section.active{display:block}
+h2{font-size:22px;margin-bottom:20px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:28px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px}
+.stat .label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.stat .value{font-size:28px;font-weight:700}
+.stat .sub{font-size:12px;color:var(--muted);margin-top:4px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:16px}
+.card h3{font-size:15px;margin-bottom:14px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.3px}
+td{padding:10px 12px;border-bottom:1px solid var(--border)}
+tr:hover{background:rgba(88,166,255,.03)}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500}
+.badge-success{background:rgba(63,185,80,.15);color:var(--green)}
+.badge-pending{background:rgba(210,153,29,.15);color:var(--orange)}
+.badge-danger{background:rgba(248,81,73,.15);color:var(--red)}
+.badge-info{background:rgba(88,166,255,.15);color:var(--accent)}
+.badge-purple{background:rgba(163,113,247,.15);color:var(--purple)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;border:none;transition:all .15s}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:#4090e0}
+.btn-success{background:var(--green);color:#fff}
+.btn-success:hover{background:#35a048}
+.btn-danger{background:var(--red);color:#fff}
+.btn-danger:hover{background:#d93a32}
+.btn-outline{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent)}
+.btn-sm{padding:4px 10px;font-size:12px}
+.btn-group{display:flex;gap:8px;margin-top:16px}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;align-items:center;justify-content:center}
+.modal-overlay.show{display:flex}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:28px;width:90%;max-width:500px;max-height:80vh;overflow-y:auto}
+.modal h3{font-size:18px;margin-bottom:20px}
+.modal .form-group{margin-bottom:16px}
+.modal label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+.modal input,.modal select{width:100%;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:14px}
+.modal input:focus,.modal select:focus{outline:none;border-color:var(--accent)}
+.mono{font-family:'SF Mono',Menlo,monospace;font-size:12px;color:var(--muted)}
+.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;top:20px;right:20px;z-index:200;padding:12px 20px;border-radius:8px;font-size:14px;animation:slideIn .3s ease;display:none}
+.toast.show{display:block}
+.toast-success{background:var(--green);color:#fff}
+.toast-error{background:var(--red);color:#fff}
+@keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+.amount{font-variant-numeric:tabular-nums;font-weight:500}
+input.search{width:260px;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<aside>
+  <h1>🏦 P2P 支付管道</h1>
+  <nav>
+    <a href="#dashboard" class="active" onclick="nav('dashboard')">📊 仪表盘</a>
+    <a href="#merchants" onclick="nav('merchants')">🏢 商户管理</a>
+    <a href="#qr-orders" onclick="nav('qr-orders')">📱 QR 订单</a>
+    <a href="#transactions" onclick="nav('transactions')">💸 交易流水</a>
+    <a href="#approvals" onclick="nav('approvals')">🔍 审批队列</a>
+    <a href="#recon" onclick="nav('recon')">📋 对账</a>
+  </nav>
+  <div class="status" id="server-status">● 检查中...</div>
+</aside>
+
+<main>
+  <section id="dashboard" class="section active">
+    <h2>仪表盘</h2>
+    <div class="stats" id="dash-stats"></div>
+    <div class="card"><h3>最近交易</h3><table><thead><tr><th>交易ID</th><th>金额</th><th>手续费</th><th>状态</th><th>时间</th></tr></thead><tbody id="dash-recent-tx"></tbody></table></div>
+  </section>
+
+  <section id="merchants" class="section">
+    <h2>商户管理</h2>
+    <button class="btn btn-primary" onclick="showModal('merchant-modal')">+ 入驻新商户</button>
+    <input class="search" placeholder="搜索商户..." oninput="loadMerchants()" style="margin-top:12px;margin-left:8px">
+    <table style="margin-top:12px"><thead><tr><th>商户名</th><th>营业执照</th><th>开户行</th><th>状态</th><th>日限额</th><th>操作</th></tr></thead><tbody id="merchants-list"></tbody></table>
+  </section>
+
+  <section id="qr-orders" class="section">
+    <h2>QR 订单</h2>
+    <button class="btn btn-primary" onclick="showModal('qr-modal')">+ 创建 QR 码</button>
+    <table style="margin-top:12px"><thead><tr><th>QR ID</th><th>收款方</th><th>金额</th><th>手续费</th><th>状态</th><th>过期时间</th></tr></thead><tbody id="qr-list"></tbody></table>
+  </section>
+
+  <section id="transactions" class="section">
+    <h2>交易流水</h2>
+    <table><thead><tr><th>交易ID</th><th>QR ID</th><th>付款方</th><th>金额</th><th>手续费</th><th>审批</th><th>状态</th><th>时间</th></tr></thead><tbody id="tx-list"></tbody></table>
+  </section>
+
+  <section id="approvals" class="section">
+    <h2>待审批队列</h2>
+    <table><thead><tr><th>交易ID</th><th>商户</th><th>金额</th><th>付款方</th><th>创建时间</th><th>操作</th></tr></thead><tbody id="approval-list"></tbody></table>
+  </section>
+
+  <section id="recon" class="section">
+    <h2>对账导出</h2>
+    <div class="card">
+      <h3>下载对账文件</h3>
+      <div style="display:flex;gap:12px;align-items:center">
+        <input type="date" id="recon-date" style="padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:14px">
+        <button class="btn btn-primary" onclick="downloadRecon()">导出 CSV</button>
+        <button class="btn btn-outline" onclick="runRecon()">执行对账</button>
+      </div>
+    </div>
+    <div class="card"><h3>对账差异</h3><table><thead><tr><th>日期</th><th>类型</th><th>渠道交易ID</th><th>平台金额</th><th>渠道金额</th><th>状态</th></tr></thead><tbody id="gaps-list"><tr><td colspan="6" style="color:var(--muted)">执行对账后显示差异</td></tr></tbody></table></div>
+  </section>
+</main>
+
+<div class="modal-overlay" id="merchant-modal">
+  <div class="modal"><h3>商户入驻</h3>
+    <div class="form-group"><label>企业名称</label><input id="fm-name" placeholder="星宸互娱有限公司"></div>
+    <div class="form-group"><label>营业执照号</label><input id="fm-license" placeholder="91110000MA00000001"></div>
+    <div class="form-group"><label>法人</label><input id="fm-person" placeholder="张三"></div>
+    <div class="form-group"><label>收款银行账户</label><input id="fm-account" placeholder="6222021234567890123"></div>
+    <div class="form-group"><label>开户行</label><input id="fm-bank" placeholder="招商银行深圳分行"></div>
+    <div class="btn-group">
+      <button class="btn btn-primary" onclick="onboardMerchant()">提交入驻</button>
+      <button class="btn btn-outline" onclick="hideModal('merchant-modal')">取消</button>
+    </div>
+    <div id="onboard-result" style="margin-top:16px;font-size:12px;word-break:break-all;display:none"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="qr-modal">
+  <div class="modal"><h3>创建 QR 支付码</h3>
+    <div class="form-group"><label>收款商户</label><select id="fq-payee"></select></div>
+    <div class="form-group"><label>金额 (元)</label><input id="fq-amount" type="number" placeholder="10000" min="0.01" step="0.01"></div>
+    <div class="form-group"><label>过期时间 (秒)</label><input id="fq-expire" type="number" value="600"></div>
+    <div class="form-group"><label>费率 (基点, 30=0.30%)</label><input id="fq-rate" type="number" value="30"></div>
+    <div class="btn-group">
+      <button class="btn btn-primary" onclick="createQR()">生成 QR 码</button>
+      <button class="btn btn-outline" onclick="hideModal('qr-modal')">取消</button>
+    </div>
+    <div id="qr-result" style="margin-top:16px;text-align:center;display:none"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API='http://localhost:3000/api/v1';
+const KEY='sk_test_demo_fixed_key_001';
+const H={'Content-Type':'application/json','Authorization':'Bearer '+KEY};
+
+async function api(method,path,body){
+  const opts={method,headers:H};
+  if(body)opts.body=JSON.stringify(body);
+  try{
+    const r=await fetch(API+path,opts);
+    if(!r.ok){const e=await r.json().catch(()=>({error:r.statusText}));throw new Error(e.error||r.statusText)}
+    return r.headers.get('content-type')?.includes('json')?r.json():r.text();
+  }catch(err){toast(err.message,'error');throw err}
+}
+async function apiRaw(path){
+  const r=await fetch(API+path,{headers:H});
+  return r.text();
+}
+
+function toast(msg,type='success'){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='toast toast-'+type+' show';
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+function cny(cents){return(Number(cents)/100).toLocaleString('zh-CN',{minimumFractionDigits:2})+' 元'}
+function badge(s){
+  const map={active:'success',pending:'pending',suspended:'danger',revoked:'danger',
+    paid:'info',confirmed:'success',failed:'danger',expired:'muted',
+    pending_review:'pending',approved:'success',rejected:'danger',none:'muted'};
+  return `<span class="badge badge-${map[s]||'info'}">${s}</span>`;
+}
+
+function nav(hash){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('nav a').forEach(a=>a.classList.remove('active'));
+  document.getElementById(hash).classList.add('active');
+  document.querySelector(`nav a[href="#${hash}"]`).classList.add('active');
+}
+function showModal(id){document.getElementById(id).classList.add('show');if(id==='qr-modal')initQRPayeeSelect()}
+function hideModal(id){document.getElementById(id).classList.remove('show')}
+
+async function checkHealth(){
+  try{const r=await fetch('http://localhost:3000/health');const d=await r.json();
+  document.getElementById('server-status').innerHTML=`● ${d.status} | ${d.version}`;
+  }catch(e){document.getElementById('server-status').innerHTML='● 离线'}
+}
+
+async function loadDashboard(){
+  const merchants=await api('GET','/merchant').catch(()=>[]);
+  const mActive=merchants.filter(m=>m.status==='active').length;
+  try{
+    const dbUrl='http://localhost:3000/api/v1';
+    const txs=await api('GET','/transaction').catch(()=>[]);
+    const total=txs.reduce((s,t)=>s+Number(t.amount),0);
+    const fees=txs.reduce((s,t)=>s+Number(t.fee_amount||0),0);
+    document.getElementById('dash-stats').innerHTML=`
+      <div class="stat"><div class="label">活跃商户</div><div class="value" style="color:var(--accent)">${mActive}</div><div class="sub">共 ${merchants.length} 家</div></div>
+      <div class="stat"><div class="label">交易笔数</div><div class="value" style="color:var(--green)">${txs.length}</div><div class="sub">累计</div></div>
+      <div class="stat"><div class="label">交易总额</div><div class="value" style="color:var(--orange)">${cny(total)}</div><div class="sub">CNY</div></div>
+      <div class="stat"><div class="label">手续费收入</div><div class="value" style="color:var(--purple)">${cny(fees)}</div><div class="sub">CNY</div></div>`;
+    document.getElementById('dash-recent-tx').innerHTML=txs.slice(0,8).map(t=>`
+      <tr><td class="mono">${(t.id||'').slice(0,12)}...</td>
+      <td class="amount">${cny(t.amount)}</td><td class="amount">${cny(t.fee_amount||0)}</td>
+      <td>${badge(t.approval_status==='pending_review'?'pending_review':t.status)}</td>
+      <td class="mono">${(t.created_at||'').slice(0,16)}</td></tr>`).join('')||'<tr><td colspan="5" style="color:var(--muted)">暂无交易</td></tr>';
+  }catch(e){}
+}
+
+async function loadMerchants(){
+  const ms=await api('GET','/merchant').catch(()=>[]);
+  document.getElementById('merchants-list').innerHTML=ms.map(m=>`
+    <tr><td><strong>${m.name}</strong></td><td class="mono">${m.license_no}</td><td>${m.bank_name}</td>
+    <td>${badge(m.status)}</td><td>${cny(m.daily_limit)}/日</td>
+    <td><div class="btn-group">
+      ${m.status==='pending'?`<button class="btn btn-sm btn-success" onclick="activateMerchant('${m.id}')">激活</button>`:''}
+      ${m.status==='active'?`<button class="btn btn-sm btn-danger" onclick="suspendMerchant('${m.id}')">停用</button>`:''}
+      ${m.status==='suspended'?`<button class="btn btn-sm btn-success" onclick="activateMerchant('${m.id}')">恢复</button>`:''}
+    </div></td></tr>`).join('')||'<tr><td colspan="6" style="color:var(--muted)">暂无商户</td></tr>';
+}
+
+async function loadQROrders(){
+  const qrs=await api('GET','/qr').catch(()=>[]);
+  document.getElementById('qr-list').innerHTML=qrs.map(q=>`
+    <tr><td class="mono">${(q.id||'').slice(0,14)}...</td><td>${q.payee_name||q.payee_id}</td>
+    <td class="amount">${cny(q.amount)}</td><td class="amount">${cny(q.fee_amount||0)}</td>
+    <td>${badge(q.status)}</td><td class="mono">${(q.expire_at||'').slice(0,16)}</td></tr>`).join('')||'<tr><td colspan="6" style="color:var(--muted)">暂无QR订单</td></tr>';
+}
+
+async function loadTransactions(){
+  const txs=await api('GET','/transaction').catch(()=>[]);
+  document.getElementById('tx-list').innerHTML=txs.map(t=>`
+    <tr><td class="mono" title="${t.id}">${(t.id||'').slice(0,10)}...</td>
+    <td class="mono">${(t.qr_id||'').slice(0,10)}...</td><td>${t.payer_name}</td>
+    <td class="amount">${cny(t.amount)}</td><td class="amount">${cny(t.fee_amount||0)}</td>
+    <td>${badge(t.approval_status||'none')}</td><td>${badge(t.status)}</td>
+    <td class="mono">${(t.created_at||'').slice(0,16)}</td></tr>`).join('')||'<tr><td colspan="8" style="color:var(--muted)">暂无交易</td></tr>';
+}
+
+async function loadApprovals(){
+  const p=await api('GET','/transaction/approval/pending').catch(()=>[]);
+  const list=p.pending||p||[];
+  document.getElementById('approval-list').innerHTML=list.map(t=>`
+    <tr><td class="mono" title="${t.id}">${(t.id||'').slice(0,12)}...</td>
+    <td>${t.payee_name||t.payee_id}</td><td class="amount">${cny(t.amount)}</td>
+    <td>${t.payer_name}</td><td class="mono">${(t.created_at||'').slice(0,16)}</td>
+    <td><div class="btn-group">
+      <button class="btn btn-sm btn-success" onclick="approveTx('${t.id}')">通过</button>
+      <button class="btn btn-sm btn-danger" onclick="rejectTx('${t.id}')">拒绝</button>
+    </div></td></tr>`).join('')||'<tr><td colspan="6" style="color:var(--muted);padding:20px">🎉 无待审批交易</td></tr>';
+}
+
+async function activateMerchant(id){
+  await api('PATCH','/merchant/'+id+'/status',{status:'active'});
+  toast('商户已激活');loadMerchants();loadDashboard();
+}
+async function suspendMerchant(id){
+  await api('PATCH','/merchant/'+id+'/status',{status:'suspended'});
+  toast('商户已停用');loadMerchants();loadDashboard();
+}
+async function onboardMerchant(){
+  const body={name:document.getElementById('fm-name').value,license_no:document.getElementById('fm-license').value,legal_person:document.getElementById('fm-person').value,bank_account:document.getElementById('fm-account').value,bank_name:document.getElementById('fm-bank').value};
+  try{const r=await api('POST','/merchant/onboard',body);
+    document.getElementById('onboard-result').style.display='block';
+    document.getElementById('onboard-result').innerHTML=`<div style="color:var(--green);margin-bottom:8px">✅ 入驻成功</div>
+      <div>API Key: <code style="color:var(--accent)">${r.api_key}</code></div>
+      <div>API Secret: <code style="color:var(--orange)">${r.api_secret}</code></div>
+      <div style="color:var(--red);margin-top:4px">⚠️ Secret 仅显示一次，请立即保存</div>`;
+    loadMerchants();loadDashboard();
+  }catch(e){toast('入驻失败: '+e.message,'error')}
+}
+async function createQR(){
+  const payee=document.getElementById('fq-payee').value;
+  const amountYuan=parseFloat(document.getElementById('fq-amount').value);
+  const amount=Math.round(amountYuan*100);
+  if(!payee||!amount)return toast('请选择商户并填写金额','error');
+  try{
+    const r=await fetch(API+'/qr/create',{method:'POST',headers:H,body:JSON.stringify({payee_id:payee,amount})});
+    if(!r.ok){const e=await r.json().catch(()=>({error:r.statusText}));throw new Error(e.error||r.statusText)}
+    const d=await r.json();
+    document.getElementById('qr-result').style.display='block';
+    document.getElementById('qr-result').innerHTML='<div style="color:var(--green);margin-bottom:8px">✅ QR 码已生成</div><img src="'+d.qr_image+'" style="max-width:220px;border-radius:8px;border:4px solid #fff" alt="QR"><div style="margin-top:8px;font-size:12px;color:var(--muted);word-break:break-all">'+d.payment_uri+'</div><div style="margin-top:4px;font-size:13px">金额: '+(d.amount/100).toFixed(2)+' 元 | 手续费: '+(d.fee_amount/100).toFixed(2)+' 元</div>';
+    loadQROrders();loadDashboard();
+  }catch(e){toast('创建失败: '+e.message,'error')}
+}
+async function approveTx(id){
+  await api('POST','/transaction/approval/'+id+'/action',{action:'approve',reviewer:'管理员'});
+  toast('审批通过');loadApprovals();loadTransactions();loadDashboard();
+}
+async function rejectTx(id){
+  await api('POST','/transaction/approval/'+id+'/action',{action:'reject',reviewer:'管理员',comment:'审批拒绝'});
+  toast('已拒绝');loadApprovals();loadTransactions();loadDashboard();
+}
+async function downloadRecon(){
+  const date=document.getElementById('recon-date').value;
+  if(!date)return toast('请选择日期','error');
+  const csv=await apiRaw('/reconciliation/'+date);
+  const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`recon_${date}.csv`;a.click();
+  toast('对账文件已下载');
+}
+async function runRecon(){
+  const date=document.getElementById('recon-date').value;
+  if(!date)return toast('请选择日期','error');
+  try{
+    const r=await api('POST','/reconciliation/run',{date,channel_records:[]});
+    toast(`对账完成: ${r.matched||0} 匹配, ${r.gaps_count||0} 差异`);
+    document.getElementById('gaps-list').innerHTML=(r.gaps||[]).map(g=>`
+      <tr><td>${date}</td><td>${g.type}</td><td>${g.channel_tx_id||'-'}</td>
+      <td>${g.platform_amount?cny(g.platform_amount):'-'}</td><td>${g.channel_amount?cny(g.channel_amount):'-'}</td>
+      <td><span class="badge badge-pending">open</span></td></tr>`).join('')||'<tr><td colspan="6" style="color:var(--muted)">无差异</td></tr>';
+  }catch(e){toast('对账失败: '+e.message,'error')}
+}
+
+async function initQRPayeeSelect(){
+  const sel=document.getElementById('fq-payee');
+  sel.innerHTML='<option value="">加载中...</option>';
+  try{
+    const ms=await api('GET','/merchant');
+    const active=ms.filter(m=>m.status==='active');
+    sel.innerHTML=active.map(m=>`<option value="${m.id}">${m.name} (${m.bank_name})</option>`).join('');
+    if(!active.length)sel.innerHTML='<option value="">⚠️ 无活跃商户，请先激活</option>';
+  }catch(e){
+    sel.innerHTML='<option value="">❌ 加载失败，刷新重试</option>';
+  }
+}
+
+// 路由
+window.onhashchange=()=>{const h=location.hash.slice(1)||'dashboard';nav(h);
+  if(h==='dashboard')loadDashboard();if(h==='merchants')loadMerchants();
+  if(h==='qr-orders')loadQROrders();if(h==='transactions')loadTransactions();
+  if(h==='approvals')loadApprovals();if(h==='recon')document.getElementById('recon-date').value=new Date().toISOString().slice(0,10);
+};
+
+// 初始化
+checkHealth();loadDashboard();
+document.getElementById('recon-date').value=new Date().toISOString().slice(0,10);
+setInterval(checkHealth,30000);
+</script>
+</body>
+</html>
